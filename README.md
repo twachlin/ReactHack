@@ -11,6 +11,17 @@ Aplicación Android nativa para ensayar detección de color y gestos en una cuad
 5. Para probar los toques automáticos, entrá al **Laboratorio** y pulsá **Activar automatización**. Si el servicio está desconectado, pulsá **Abrir Accesibilidad**, buscá ReactHack entre las aplicaciones instaladas o los servicios descargados y habilitalo manualmente. Al volver pulsá **Activar automatización** de nuevo. El botón del laboratorio siempre apunta a la cuadrícula local, incluso si guardaste otro destino para Inicio. Permití las notificaciones y autorizá una nueva captura. El laboratorio valida sus propios centros para esa sesión. Para iniciar la automatización local desde Inicio, dejá el paquete de destino vacío y elegí **Automatizar**. Al activar la sesión se abre el laboratorio directamente.
 6. Para interrumpir la captura, usá **Detener** en la aplicación o en la notificación. Pausar el laboratorio solo pausa sus rondas. Al terminar las pruebas podés deshabilitar el servicio de accesibilidad en Ajustes del sistema.
 
+### Calibrar con una captura del dispositivo
+
+1. Tomá una captura vertical de pantalla completa en el mismo dispositivo, con las barras del sistema y el modo de pantalla que vayas a usar durante la sesión. Evitá recortes incluso si conservan las proporciones.
+2. Detené la sesión. En **Calibrar** elegí las filas y columnas y pulsá **Calibrar con una captura**. Elegí la imagen en el selector de Android.
+3. Revisá la grilla actual superpuesta. La cruz señala dónde se solicitará el gesto y el cuadrado delimita la muestra de color a la escala de captura configurada. Podés pulsar **Cancelar** si solo querías comprobar la alineación.
+4. Para reconstruir la grilla, pulsá **Marcar extremos** y tocá los centros superior izquierdo e inferior derecho. Los demás puntos se distribuyen entre ambos. Si hay un solo botón, marcá su centro.
+5. Tocá o arrastrá una cruz para seleccionarla. Las flechas ajustan el centro seleccionado de a un píxel de pantalla. **Restablecer** recupera el borrador con el que abriste la imagen.
+6. Pulsá **Usar grilla** y después **Guardar calibración**. Verificá el resultado en **Observar** antes de emitir gestos.
+
+La app acepta capturas reescaladas si la proporción difiere como máximo un 1 % de la pantalla. La imagen se decodifica en memoria y la app no conserva el archivo ni su URI. Se ajustan los centros y los límites de la grilla. El color objetivo, la tolerancia, los umbrales y el destino quedan intactos.
+
 ### Grilla inferior del modo práctica
 
 En **Calibrar**, pulsá **Aplicar grilla inferior 3 × 3** y después **Guardar calibración**. Los centros de referencia son X = 177, 360 y 543 e Y = 802, 984 y 1167 en una captura vertical de 720 × 1560. Se escalan por separado al frame y a la pantalla. En 1440 × 3120 el centro del quinto círculo es (720, 1968). Los controles de posición individual permiten afinar cada centro.

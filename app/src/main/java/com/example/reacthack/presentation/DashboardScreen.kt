@@ -448,6 +448,7 @@ private fun ColumnScope.Calibration(
     enabled: Boolean,
 ) {
     fun geometry(next: Config) = edit(next.copy(centers = emptyMap(), calibrated = false))
+    ImageCalibration(c,enabled,edit)
     val lower = remember(c) { c.lowerPracticeGrid() }
     val applied = c.copy(calibrated = false) == lower
     OutlinedButton(
