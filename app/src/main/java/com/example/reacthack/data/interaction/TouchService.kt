@@ -25,6 +25,11 @@ class TouchService : AccessibilityService() {
 
         // Only the full-screen test board may receive gestures in our own package.
         var labVisible = false
+            set(value) {
+                if (field && !value && Session.config.target.isEmpty())
+                    Session.activeController?.cancelQueued()
+                field = value
+            }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -35,7 +40,18 @@ class TouchService : AccessibilityService() {
         connected.value = true
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        refreshTarget()
+    }
+
+    // Only retain a match for this user-selected package, never the window contents.
+    fun refreshTarget() {
+        val target = Session.config.target
+        if (target.isEmpty() || Session.phase.value != Phase.Active) return
+        Session.targetVisible =
+            runCatching { rootInActiveWindow?.packageName?.toString() == target }
+                .getOrDefault(false)
+    }
 
     override fun onInterrupt() {
         if (Session.mode == Mode.Auto && Session.phase.value == Phase.Active)
@@ -143,7 +159,6 @@ class TouchService : AccessibilityService() {
             GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, c.duration.toLong()))
                 .build()
-        if (!valid()) return Dispatch.Stale
         val callback =
             object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) = resolve(true)
@@ -156,6 +171,7 @@ class TouchService : AccessibilityService() {
                     complete(ok)
                 }
             }
+        if (!valid()) return Dispatch.Stale
         pending = complete
         if (!runCatching { dispatchGesture(gesture, callback, main) }.getOrDefault(false)) {
             pending = null

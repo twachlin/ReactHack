@@ -177,6 +177,11 @@ fun Lab(
                 "Activación → toque    ${elapsed ?: "—"} ms",
                 color = MaterialTheme.colorScheme.primary,
             )
+            if (auto && ui.stats.toRequest != null)
+                Text(
+                    "Recepción → solicitud    %.2f ms de media".format(ui.stats.toRequest.mean),
+                    fontSize = 12.sp,
+                )
             if (ui.running)
                 Text(
                     "Detección  ${ui.stats.live?.plus(1) ?: "—"}    ·    ${ui.stats.processed} fps"

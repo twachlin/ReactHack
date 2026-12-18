@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.reacthack.data.capture.CounterStatus
 import com.example.reacthack.data.capture.Phase
 import com.example.reacthack.domain.automation.Dispatch
 import com.example.reacthack.domain.metrics.Stats
@@ -75,6 +76,8 @@ class Actions(
     val stop: () -> Unit = {},
     val accessibility: () -> Unit = {},
     val automateLab: () -> Unit = {},
+    val openTarget: () -> Unit = {},
+    val overlaySettings: () -> Unit = {},
 )
 
 @Composable
@@ -312,7 +315,31 @@ private fun Home(ui: Dashboard, a: Actions) {
         )
     }
     Panel {
+        Text(if (ui.localLab) "Laboratorio local" else ui.config.target, color = palette.primary)
+        if (!ui.running)
+            TextButton({ a.go(Page.Settings) }) {
+                Text(if (ui.localLab) "Probar otra app" else "Cambiar destino")
+            }
+        if (active && !ui.localLab) {
+            Detail("Detecciones / clics", "${ui.stats.detections} / ${ui.stats.completed}")
+            when (ui.counter) {
+                CounterStatus.NoPermission -> {
+                    Text(
+                        "Para ver el contador, permití mostrar ReactHack sobre otras apps y reiniciá la captura."
+                    )
+                    TextButton(a.overlaySettings) { Text("Permitir contador flotante") }
+                }
+                CounterStatus.NoSpace ->
+                    Text("Sin espacio fuera de la cuadrícula. Consultá la notificación.")
+                CounterStatus.Unavailable -> Text("Contador en la notificación de captura.")
+                CounterStatus.Visible -> Text("Contador flotante activo", color = palette.secondary)
+                CounterStatus.Off -> Unit
+            }
+            Button(a.openTarget, Modifier.fillMaxWidth()) { Text("Abrir app de prueba") }
+        }
         Detail("Captura de pantalla", if (active) "Autorizada" else "Por sesión")
+        if (ui.mode == Mode.Auto)
+            Detail("Latencia objetivo", if (ui.config.pacedClicks) "230,5 ms" else "Inmediata")
         Detail("Accesibilidad", if (ui.connected) "Conectada" else "Desactivada")
         Detail(
             "Cuadrícula ${ui.config.rows} × ${ui.config.columns}",
@@ -459,7 +486,23 @@ private fun ColumnScope.Calibration(c: Config, edit: (Config) -> Unit, selected:
 @Composable
 private fun Settings(c: Config, edit: (Config) -> Unit) {
     Panel {
+        var showPicker by remember { mutableStateOf(false) }
         Text("Destino de automatización")
+        if (showPicker)
+            TargetPicker(
+                { id ->
+                    if (id != c.target) edit(c.copy(target = id, calibrated = false))
+                    showPicker = false
+                },
+                { showPicker = false },
+            )
+        OutlinedButton({ showPicker = true }, Modifier.fillMaxWidth()) {
+            Text("Elegir app instalada")
+        }
+        if (c.target.isNotEmpty())
+            TextButton({ edit(c.copy(target = "", calibrated = false)) }) {
+                Text("Volver al laboratorio local")
+            }
         Text(
             "Dejá vacío para el laboratorio. Indicá solo el paquete de una app de prueba autorizada.",
             fontSize = 13.sp,
@@ -469,6 +512,16 @@ private fun Settings(c: Config, edit: (Config) -> Unit) {
             { edit(c.copy(target = it.trim(), calibrated = false)) },
             label = { Text("Paquete Android") },
             singleLine = true,
+        )
+    }
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Contador flotante", Modifier.weight(1f))
+            Switch(c.floatingCounter, { edit(c.copy(floatingCounter = it)) })
+        }
+        Text(
+            "Para apps externas. Guardá los ajustes y calibrá la cuadrícula antes de automatizar. En Observar se analiza la pantalla sin enviar toques.",
+            fontSize = 13.sp,
         )
     }
     TargetColor(c, edit)
@@ -499,6 +552,14 @@ private fun Settings(c: Config, edit: (Config) -> Unit) {
     Panel {
         Adjust("Escala de captura (%)", c.scale, 25..100) { edit(c.copy(scale = it)) }
         Adjust("Límite de análisis (fps)", c.rate, 1..120) { edit(c.copy(rate = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Promedio de 230,5 ms", Modifier.weight(1f))
+            Switch(c.pacedClicks, { edit(c.copy(pacedClicks = it)) })
+        }
+        Text(
+            "Desde la recepción del primer frame positivo hasta la solicitud del clic. Si lo desactivás, se envía en cuanto se detecta el objetivo.",
+            fontSize = 13.sp,
+        )
         Adjust("Duración del toque (ms)", c.duration, 10..300) { edit(c.copy(duration = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Diagnóstico frecuente", Modifier.weight(1f))
@@ -517,6 +578,7 @@ private fun Diagnostics(s: Stats) {
             "Última región",
             s.last?.let { "#${it.region.id+1} · ${(it.confidence*100).roundToInt()} %" } ?: "—",
         )
+        Detail("Detecciones", s.detections.toString())
         Detail("Solicitados / completados", "${s.requested} / ${s.completed}")
         Detail("Cancelados / rechazados", "${s.cancelled} / ${s.rejected}")
         Detail("Bloqueados", s.blocked.toString())

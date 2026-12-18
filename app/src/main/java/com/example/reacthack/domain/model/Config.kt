@@ -26,8 +26,10 @@ data class Config(
     val hsv: Boolean = false,
     val scale: Int = 100,
     val rate: Int = 60,
+    val pacedClicks: Boolean = true,
     val duration: Int = 40,
     val diagnostics: Boolean = true,
+    val floatingCounter: Boolean = true,
     val target: String = "",
     val calibrated: Boolean = false,
 ) {

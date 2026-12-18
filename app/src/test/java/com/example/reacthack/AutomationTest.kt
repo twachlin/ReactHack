@@ -24,7 +24,13 @@ class AutomationTest {
         result: Dispatch = Dispatch.Accepted,
         post: (() -> Unit) -> Unit = { it() },
     ) =
-        AutomationController(mode, tracker, { now }, post) { _, valid, done ->
+        AutomationController(
+            mode,
+            tracker,
+            { now },
+            { _, action -> post(action) },
+            paced = false,
+        ) { _, valid, done ->
             if (result != Dispatch.Blocked && valid()) {
                 sent++
                 callback = done

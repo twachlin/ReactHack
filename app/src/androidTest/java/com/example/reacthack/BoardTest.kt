@@ -67,6 +67,36 @@ class BoardTest {
     }
 
     @Test
+    fun externalTargetLaunchAndCalibration() {
+        val ui =
+            mutableStateOf(
+                Dashboard(
+                    mode = Mode.Auto,
+                    config = Config(target = "org.example.test"),
+                    connected = true,
+                )
+            )
+        var page = Page.Home
+        var launches = 0
+        compose.setContent {
+            ReactHackTheme {
+                DashboardScreen(
+                    ui.value,
+                    Actions(go = { page = it }, openTarget = { launches++ }),
+                    .45f,
+                )
+            }
+        }
+        compose.onNodeWithText("Calibrar antes de automatizar").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(Page.Grid, page)
+            ui.value = ui.value.copy(phase = com.example.reacthack.data.capture.Phase.Active)
+        }
+        compose.onNodeWithText("Abrir app de prueba").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, launches) }
+    }
+
+    @Test
     fun normalizedCentersReachAllNineButtonsAtHalfCaptureScale() {
         val config = Config(scale = 50)
         val tapped = mutableListOf<Int>()

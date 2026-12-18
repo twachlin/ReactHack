@@ -8,12 +8,14 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.reacthack.data.capture.CaptureService
 import com.example.reacthack.data.capture.Phase
@@ -107,6 +109,53 @@ class MainActivity : ComponentActivity() {
         else project()
     }
 
+    private fun openTarget() {
+        if (Session.phase.value != Phase.Active) return
+        val target = Session.config.target
+        if (target.isBlank() || target == packageName) return
+        runCatching {
+                val launch = requireNotNull(packageManager.getLaunchIntentForPackage(target))
+                startActivity(launch)
+            }
+            .onFailure {
+                Toast.makeText(
+                        this,
+                        "Abrí la app manualmente o revisá el paquete.",
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
+            }
+    }
+
+    private fun overlaySettings() {
+        runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        "package:$packageName".toUri(),
+                    )
+                )
+            }
+            .onFailure {
+                Toast.makeText(
+                        this,
+                        "Buscá Mostrar sobre otras apps en Ajustes.",
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
+            }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Session.dashboardVisible = true
+    }
+
+    override fun onStop() {
+        Session.dashboardVisible = false
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         TouchService.labVisible =
@@ -147,6 +196,8 @@ class MainActivity : ComponentActivity() {
                         { Session.stop(this) },
                         { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                         { begin(labOnly = true) },
+                        ::openTarget,
+                        ::overlaySettings,
                     ),
                     size.x.toFloat() / size.y,
                 )

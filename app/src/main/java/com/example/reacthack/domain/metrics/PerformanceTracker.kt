@@ -51,6 +51,7 @@ data class Stats(
     val toRequest: Summary? = null,
     val gesture: Summary? = null,
     val detection: Summary? = null,
+    val detections: Long = 0,
     val requested: Int = 0,
     val completed: Int = 0,
     val cancelled: Int = 0,
@@ -69,6 +70,8 @@ class PerformanceTracker(private var start: Long) {
     private var capture = 0
     private var processed = 0
     private var skipped = 0L
+    private var detections = 0L
+    private var activeRegion: Int? = null
     private var last: Detection.Hit? = null
     private var live: Int? = null
     private var stats = Stats()
@@ -83,7 +86,15 @@ class PerformanceTracker(private var start: Long) {
         processed++
         processing.add(end - begin)
         detection.add(detected - begin)
-        if (result is Detection.Hit) last = result
+        when (result) {
+            is Detection.Hit -> {
+                if (activeRegion != result.region.id) detections++
+                activeRegion = result.region.id
+                last = result
+            }
+            Detection.Inactive -> activeRegion = null
+            Detection.Unknown -> Unit
+        }
         live = (result as? Detection.Hit)?.region?.id
     }
 
@@ -128,6 +139,7 @@ class PerformanceTracker(private var start: Long) {
                 toRequest = requests.summary(),
                 gesture = gestures.summary(),
                 skipped = skipped,
+                detections = detections,
                 last = last,
                 live = if (processed == 0) null else live,
             )

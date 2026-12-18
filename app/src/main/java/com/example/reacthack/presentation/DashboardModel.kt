@@ -3,6 +3,7 @@ package com.example.reacthack.presentation
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.reacthack.data.capture.CounterStatus
 import com.example.reacthack.data.capture.Phase
 import com.example.reacthack.data.capture.Session
 import com.example.reacthack.data.configuration.SettingsStore
@@ -32,6 +33,7 @@ data class Dashboard(
     val busy: Boolean = false,
     val message: String? = null,
     val connected: Boolean = false,
+    val counter: CounterStatus = CounterStatus.Off,
     val sessionTarget: String? = null,
     val phase: Phase = Phase.Idle,
     val stats: Stats = Stats(),
@@ -53,14 +55,17 @@ class DashboardModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
     private val local = MutableStateFlow(Dashboard(busy = true))
     val state =
-        combine(local, Session.phase, Session.stats, TouchService.connected) {
-                ui,
-                phase,
-                stats,
-                connected ->
+        combine(
+                local,
+                Session.phase,
+                Session.stats,
+                TouchService.connected,
+                Session.counterStatus,
+            ) { ui, phase, stats, connected, counter ->
                 ui.copy(
                     sessionTarget = if (phase == Phase.Active) Session.config.target else null,
                     connected = connected,
+                    counter = counter,
                     phase = phase,
                     stats = stats,
                     mode = if (phase is Phase.Active) Session.mode else ui.mode,

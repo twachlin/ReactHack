@@ -29,6 +29,15 @@ class DashboardTest {
     }
 
     @Test
+    fun externalAppPickerCanBeDismissed() {
+        compose.onNodeWithText("Probar otra app").performScrollTo().performClick()
+        compose.onNodeWithText("Elegir app instalada").performScrollTo().performClick()
+        compose.onNodeWithText("Nombre o paquete").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Contador flotante").performScrollTo().assertExists()
+    }
+
+    @Test
     fun calibrationSavesAndSurvivesRecreation() {
         compose.onNodeWithText("Calibrar").performClick()
         compose.onNodeWithText("Guardar calibración").performClick()

@@ -46,11 +46,28 @@ sealed interface Phase {
 }
 
 object Session {
+    @Volatile var dashboardVisible = false
+    internal var activeController: AutomationController? = null
+    @Volatile
+    var targetVisible = false
+        set(value) {
+            if (field && !value) activeController?.cancelQueued()
+            field = value
+        }
+
+    fun waitingForTarget(): Boolean =
+        config.target.isNotEmpty() &&
+            (dashboardVisible ||
+                ((mode == Mode.Auto || TouchService.connected.value) && !targetVisible))
+
     val phase = MutableStateFlow<Phase>(Phase.Idle)
     val stats = MutableStateFlow(Stats())
+    internal val counterStatus = MutableStateFlow(CounterStatus.Off)
+    @Volatile
     var config = Config()
         private set
 
+    @Volatile
     var mode = Mode.Observe
         private set
 
@@ -58,9 +75,11 @@ object Session {
         private set
 
     fun begin(settings: Config = Config(), selection: Mode = Mode.Observe) {
+        targetVisible = false
         config = settings
         mode = selection
         generation++
+        counterStatus.value = CounterStatus.Off
         stats.value = Stats()
         phase.value = Phase.Consent
     }
@@ -68,6 +87,7 @@ object Session {
     fun stop(context: Context, error: String? = null) {
         generation++
         phase.value = error?.let { Phase.Failed(it) } ?: Phase.Idle
+        counterStatus.value = CounterStatus.Off
         stats.value = stats.value.copy(live = null)
         context.stopService(Intent(context, CaptureService::class.java))
     }
@@ -84,6 +104,7 @@ fun Context.screenSize(): Point =
 class CaptureService : Service() {
     private var id = -1L
     private var performance: PerformanceTracker? = null
+    private var counter: FloatingCounter? = null
     private var controller: AutomationController? = null
     private var capture: ScreenCaptureManager? = null
     private val main = Handler(Looper.getMainLooper())
@@ -129,17 +150,16 @@ class CaptureService : Service() {
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     options,
                 )
-            startForeground(
-                1,
+            val notification =
                 Notification.Builder(this, channel)
+                    .setOnlyAlertOnce(true)
                     .setSmallIcon(android.R.drawable.ic_menu_camera)
                     .setContentTitle("ReactHack · Captura activa")
                     .setContentText("Procesamiento local en curso")
                     .setContentIntent(open)
                     .setOngoing(true)
                     .addAction(Notification.Action.Builder(null, "Detener", stop).build())
-                    .build(),
-            )
+            startForeground(1, notification.build())
             val size = screenSize()
             require(size.y > size.x)
             val grant = requireNotNull(intent.getParcelableExtra<Intent>("grant"))
@@ -174,10 +194,16 @@ class CaptureService : Service() {
                     Session.mode,
                     tracker,
                     SystemClock::elapsedRealtimeNanos,
-                    { action -> main.post { action() } },
+                    { delayMs, action -> main.postDelayed({ action() }, delayMs) },
+                    config.pacedClicks,
                 ) { hit, valid, done ->
                     val center = hit.region.center
-                    if (id != Session.generation || screenSize() != size) Dispatch.Blocked
+                    if (
+                        id != Session.generation ||
+                            Session.waitingForTarget() ||
+                            screenSize() != size
+                    )
+                        Dispatch.Blocked
                     else
                         TouchService.instance?.dispatch(
                             id,
@@ -196,7 +222,12 @@ class CaptureService : Service() {
                         ) ?: Dispatch.Blocked
                 }
             controller = automation
+            Session.activeController = automation
             manager.start(size, w, h, resources.displayMetrics.densityDpi) { image ->
+                if (Session.waitingForTarget()) {
+                    automation.cancelQueued()
+                    return@start
+                }
                 val received = SystemClock.elapsedRealtimeNanos()
                 require(
                     image.width == w &&
@@ -212,12 +243,40 @@ class CaptureService : Service() {
                 if (result != null) automation.accept(result)
                 tracker.frame(result, begin, detected, SystemClock.elapsedRealtimeNanos())
             }
-            val interval = if (config.diagnostics) 500L else 1500L
+            val external = config.target.isNotEmpty()
+            if (external && config.floatingCounter) {
+                counter =
+                    runCatching { FloatingCounter(this, config, Session.mode).apply { show() } }
+                        .getOrNull()
+                Session.counterStatus.value = counter?.status ?: CounterStatus.Unavailable
+            }
+            val interval = if (external || config.diagnostics) 500L else 1500L
+            var previousText = ""
+            var nextNotify = 0L
             main.postDelayed(
                 object : Runnable {
                     override fun run() {
                         if (id != Session.generation) return
-                        Session.stats.value = tracker.snapshot(SystemClock.elapsedRealtimeNanos())
+                        val now = SystemClock.elapsedRealtimeNanos()
+                        val stats = tracker.snapshot(now)
+                        Session.stats.value = stats
+                        if (external) {
+                            TouchService.instance?.refreshTarget()
+                            val text = stats.counterText(Session.mode, Session.waitingForTarget())
+                            counter?.let {
+                                it.update(text)
+                                Session.counterStatus.value = it.status
+                            }
+                            if (now >= nextNotify && previousText != text) {
+                                previousText = text
+                                nextNotify = now + 1_000_000_000L
+                                notification
+                                    .setContentText(text.substringAfter('\n'))
+                                    .setStyle(Notification.BigTextStyle().bigText(text))
+                                getSystemService(NotificationManager::class.java)
+                                    .notify(1, notification.build())
+                            }
+                        }
                         main.postDelayed(this, interval)
                     }
                 },
@@ -241,6 +300,10 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         controller?.stop()
+        if (Session.activeController === controller) Session.activeController = null
+        main.removeCallbacksAndMessages(null)
+        counter?.close()
+        counter = null
         if (id + 1 == Session.generation && Session.phase.value != Phase.Consent) {
             performance?.let {
                 Session.stats.value =

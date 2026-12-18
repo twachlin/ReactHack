@@ -46,8 +46,10 @@ class SettingsStore(context: Context) {
                 put("hsv", c.hsv)
                 put("scale", c.scale)
                 put("rate", c.rate)
+                put("pacedClicks", c.pacedClicks)
                 put("duration", c.duration)
                 put("diagnostics", c.diagnostics)
+                put("floatingCounter", c.floatingCounter)
                 put("target", c.target)
                 put("calibrated", c.calibrated)
             }
@@ -81,8 +83,10 @@ class SettingsStore(context: Context) {
                     hsv = getBoolean("hsv"),
                     scale = getInt("scale"),
                     rate = getInt("rate"),
+                    pacedClicks = optBoolean("pacedClicks", true),
                     duration = getInt("duration"),
                     diagnostics = getBoolean("diagnostics"),
+                    floatingCounter = optBoolean("floatingCounter", true),
                     target = getString("target"),
                     calibrated = getBoolean("calibrated"),
                 )
