@@ -34,7 +34,9 @@ internal fun Stats.counterText(mode: Mode, waiting: Boolean = false): String {
             }
     val region = last?.region?.id?.plus(1) ?: "—"
     val mean =
-        if (mode == Mode.Auto && toRequest != null) " · %.2f ms".format(toRequest.mean) else ""
+        if (mode != Mode.Auto) ""
+        else if (lastBlockMeanMs == null) " · $inBlock/5"
+        else " · B$finishedBlocks %.2f ms".format(lastBlockMeanMs)
     return "$label · Región $region$mean\nDetecciones $detections · Envíos $requested · Clics $completed"
 }
 

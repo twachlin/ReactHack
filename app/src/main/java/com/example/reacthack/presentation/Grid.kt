@@ -177,9 +177,11 @@ fun Lab(
                 "Activación → toque    ${elapsed ?: "—"} ms",
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (auto && ui.stats.toRequest != null)
+            if (auto)
                 Text(
-                    "Recepción → solicitud    %.2f ms de media".format(ui.stats.toRequest.mean),
+                    ui.stats.lastBlockMeanMs?.let {
+                        "Bloque ${ui.stats.finishedBlocks} · 5 envíos · %.2f ms".format(it)
+                    } ?: "Recepción → solicitud · ${ui.stats.inBlock}/5",
                     fontSize = 12.sp,
                 )
             if (ui.running)

@@ -57,6 +57,7 @@ import com.example.reacthack.data.capture.Phase
 import com.example.reacthack.domain.automation.Dispatch
 import com.example.reacthack.domain.metrics.Stats
 import com.example.reacthack.domain.metrics.Summary
+import com.example.reacthack.domain.model.Center
 import com.example.reacthack.domain.model.Config
 import com.example.reacthack.domain.model.Mode
 import com.example.reacthack.ui.theme.ReactHackTheme
@@ -141,7 +142,8 @@ fun DashboardScreen(ui: Dashboard, a: Actions, aspect: Float) {
                     if (ui.page == Page.Settings || ui.page == Page.Grid) {
                         if (ui.running)
                             Text("Detené la sesión para guardar cambios.", color = palette.primary)
-                        if (ui.page == Page.Grid) Calibration(ui.draft, a.edit, selected)
+                        if (ui.page == Page.Grid)
+                            Calibration(ui.draft, a.edit, selected, !ui.running && !ui.busy)
                         else Settings(ui.draft, a.edit)
                     } else if (ui.page == Page.Stats) Diagnostics(ui.stats) else Home(ui, a)
                     Spacer(Modifier.height(6.dp))
@@ -439,27 +441,38 @@ private fun CalibrationPreviewPanel(
 }
 
 @Composable
-private fun ColumnScope.Calibration(c: Config, edit: (Config) -> Unit, selected: Int) {
+private fun ColumnScope.Calibration(
+    c: Config,
+    edit: (Config) -> Unit,
+    selected: Int,
+    enabled: Boolean,
+) {
     fun geometry(next: Config) = edit(next.copy(centers = emptyMap(), calibrated = false))
+    val lower = remember(c) { c.lowerPracticeGrid() }
+    val applied = c.copy(calibrated = false) == lower
+    OutlinedButton(
+        onClick = { edit(lower) },
+        enabled = enabled && !applied,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (applied) "Grilla inferior 3 × 3 seleccionada" else "Aplicar grilla inferior 3 × 3")
+    }
+    if (applied) {
+        Text(
+            "Centros ajustados al modo práctica en pantalla completa. Conservá esta geometría y guardá la calibración.",
+            fontSize = 13.sp,
+        )
+    }
     Panel {
         val p = c.center(selected)
         Text("Centro ${selected+1} · % de pantalla")
-        Adjust("X", (p.x * 100).roundToInt(), 0..100) {
-            edit(
-                c.copy(
-                    centers = c.centers + (selected to p.copy(x = it / 100f)),
-                    calibrated = false,
-                )
-            )
+        fun position(next: Center) {
+            edit(c.copy(centers = c.centers + (selected to next), calibrated = false))
         }
-        Adjust("Y", (p.y * 100).roundToInt(), 0..100) {
-            edit(
-                c.copy(
-                    centers = c.centers + (selected to p.copy(y = it / 100f)),
-                    calibrated = false,
-                )
-            )
-        }
+        Detail("X", "%.2f %%".format(p.x * 100))
+        Slider(p.x, { position(p.copy(x = it)) })
+        Detail("Y", "%.2f %%".format(p.y * 100))
+        Slider(p.y, { position(p.copy(y = it)) })
         TextButton({ geometry(c) }) { Text("Distribuir uniformemente") }
     }
     Panel {
@@ -553,11 +566,11 @@ private fun Settings(c: Config, edit: (Config) -> Unit) {
         Adjust("Escala de captura (%)", c.scale, 25..100) { edit(c.copy(scale = it)) }
         Adjust("Límite de análisis (fps)", c.rate, 1..120) { edit(c.copy(rate = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Promedio de 230,5 ms", Modifier.weight(1f))
+            Text("230,5 ms cada 5 envíos", Modifier.weight(1f))
             Switch(c.pacedClicks, { edit(c.copy(pacedClicks = it)) })
         }
         Text(
-            "Desde la recepción del primer frame positivo hasta la solicitud del clic. Si lo desactivás, se envía en cuanto se detecta el objetivo.",
+            "Objetivo de media por bloque de cinco solicitudes, desde el primer frame positivo hasta pedir el clic. Desactivá para enviar de inmediato.",
             fontSize = 13.sp,
         )
         Adjust("Duración del toque (ms)", c.duration, 10..300) { edit(c.copy(duration = it)) }
@@ -584,6 +597,11 @@ private fun Diagnostics(s: Stats) {
         Detail("Bloqueados", s.blocked.toString())
         if (s.tapX != null) Detail("Último envío (px)", "${s.tapX}, ${s.tapY}")
         s.lastBlock?.let { Text("Último bloqueo · ${it.label()}", color = palette.primary) }
+    }
+    Panel {
+        Text("Recepción → solicitud · bloques de 5", fontWeight = FontWeight.Bold)
+        s.lastBlockMeanMs?.let { Detail("Bloque ${s.finishedBlocks} · 5/5", "%.3f ms".format(it)) }
+        Detail("Bloque ${s.finishedBlocks+1} en curso", "${s.inBlock}/5")
     }
     Text(
         "Últimas 1024 muestras por tramo · milisegundos",

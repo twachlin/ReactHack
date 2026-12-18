@@ -28,7 +28,7 @@ class AutomationTest {
             mode,
             tracker,
             { now },
-            { _, action -> post(action) },
+            { _, _, action -> post { action(now) } },
             paced = false,
         ) { _, valid, done ->
             if (result != Dispatch.Blocked && valid()) {

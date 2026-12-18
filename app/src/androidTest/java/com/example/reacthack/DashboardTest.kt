@@ -40,11 +40,15 @@ class DashboardTest {
     @Test
     fun calibrationSavesAndSurvivesRecreation() {
         compose.onNodeWithText("Calibrar").performClick()
+        compose.onNodeWithText("Distribuir uniformemente").performScrollTo().performClick()
+        compose.onNodeWithText("Aplicar grilla inferior 3 × 3").performScrollTo().performClick()
+        compose.onNodeWithText("Grilla inferior 3 × 3 seleccionada").assertExists()
         compose.onNodeWithText("Guardar calibración").performClick()
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("Cambios guardados").fetchSemanticsNodes().isNotEmpty()
         }
         compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Grilla inferior 3 × 3 seleccionada").assertExists()
         compose.onNodeWithText("Inicio").performClick()
         compose.onNodeWithText("Calibrada").assertExists()
         compose.onNodeWithText("Ajustes").performClick()

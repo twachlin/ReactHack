@@ -105,6 +105,7 @@ class CaptureService : Service() {
     private var id = -1L
     private var performance: PerformanceTracker? = null
     private var counter: FloatingCounter? = null
+    private val timer = RequestTimer()
     private var controller: AutomationController? = null
     private var capture: ScreenCaptureManager? = null
     private val main = Handler(Looper.getMainLooper())
@@ -194,7 +195,7 @@ class CaptureService : Service() {
                     Session.mode,
                     tracker,
                     SystemClock::elapsedRealtimeNanos,
-                    { delayMs, action -> main.postDelayed({ action() }, delayMs) },
+                    timer::schedule,
                     config.pacedClicks,
                 ) { hit, valid, done ->
                     val center = hit.region.center
@@ -300,6 +301,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         controller?.stop()
+        timer.close()
         if (Session.activeController === controller) Session.activeController = null
         main.removeCallbacksAndMessages(null)
         counter?.close()

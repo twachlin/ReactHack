@@ -2,6 +2,7 @@ package com.example.reacthack.domain.automation
 
 import com.example.reacthack.domain.detection.Detection
 import com.example.reacthack.domain.metrics.PerformanceTracker
+import com.example.reacthack.domain.metrics.REQUESTS_PER_BLOCK
 import com.example.reacthack.domain.model.Mode
 
 enum class Dispatch {
@@ -23,13 +24,13 @@ class AutomationController(
     private val mode: Mode,
     private val tracker: PerformanceTracker,
     private val clock: () -> Long,
-    private val schedule: (delayMs: Long, action: () -> Unit) -> Unit,
+    private val schedule: (deadlineNs: Long, finalRound: Boolean, action: (Long) -> Unit) -> Unit,
     private val paced: Boolean,
     private val dispatcher: GestureDispatcher,
 ) {
     companion object {
         const val TARGET_NS = 230_500_000L
-        private const val MAX_ADJUSTMENT_NS = 20_000_000L
+        private const val MIN_WAIT_NS = 150_000_000L
     }
 
     private enum class State {
@@ -43,7 +44,16 @@ class AutomationController(
     private var state = State.Ready
     private var queued: Detection.Hit? = null
     private var clearedDuringGesture = false
-    private var timingError = 0L
+    private val overhead = LongArray(REQUESTS_PER_BLOCK)
+    private var overheadCount = 0
+
+    // Predict scheduling and window-check cost from this block only. The median
+    // limits the effect of an isolated slow wake-up on the final request.
+    private fun predictedOverhead(): Long {
+        if (overheadCount == 0) return 0L
+        val sorted = overhead.copyOf(overheadCount).apply { sort() }
+        return (sorted[(overheadCount - 1) / 2] + sorted[overheadCount / 2]) / 2
+    }
 
     @Synchronized
     fun stop() {
@@ -74,13 +84,17 @@ class AutomationController(
         clearedDuringGesture = false
         state = State.Queued
         queued = result
-        // Compensate for detection, main-thread scheduling and window checks. Bound any
-        // single correction so one slow gesture cannot trigger an immediate follow-up.
         val budget =
-            if (paced) TARGET_NS - timingError.coerceIn(-MAX_ADJUSTMENT_NS, MAX_ADJUSTMENT_NS)
-            else 0L
-        val remaining = (budget - (clock() - result.received)).coerceAtLeast(0L)
-        schedule((remaining + 500_000L) / 1_000_000L) { send(result) }
+            if (paced) {
+                (tracker.nextRequestBudget(TARGET_NS) - predictedOverhead()).coerceIn(
+                    MIN_WAIT_NS,
+                    TARGET_NS + 40_000_000L,
+                )
+            } else 0L
+        val deadline = result.received + budget
+        schedule(deadline, paced && overheadCount == REQUESTS_PER_BLOCK - 1) { posted ->
+            send(result, posted)
+        }
     }
 
     @Synchronized
@@ -93,7 +107,7 @@ class AutomationController(
         return false
     }
 
-    private fun send(hit: Detection.Hit) {
+    private fun send(hit: Detection.Hit, posted: Long) {
         if (!valid(hit)) return
         var sent = 0L
         val outcome =
@@ -107,12 +121,10 @@ class AutomationController(
                             queued = null
                             sent = clock()
                             val elapsed = sent - hit.received
-                            if (paced)
-                                timingError =
-                                    (timingError + elapsed - TARGET_NS).coerceIn(
-                                        -100_000_000L,
-                                        100_000_000L,
-                                    )
+                            if (paced) {
+                                overhead[overheadCount] = (sent - posted).coerceAtLeast(0L)
+                                overheadCount = (overheadCount + 1) % REQUESTS_PER_BLOCK
+                            }
                             tracker.request(elapsed)
                             true
                         }

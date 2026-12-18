@@ -41,6 +41,8 @@ class Samples {
     }
 }
 
+const val REQUESTS_PER_BLOCK = 5
+
 data class Stats(
     val fps: Int = 0,
     val processed: Int = 0,
@@ -49,6 +51,7 @@ data class Stats(
     val live: Int? = null,
     val processing: Summary? = null,
     val toRequest: Summary? = null,
+    val lastBlockMeanMs: Double? = null,
     val gesture: Summary? = null,
     val detection: Summary? = null,
     val detections: Long = 0,
@@ -60,7 +63,13 @@ data class Stats(
     val lastBlock: Dispatch? = null,
     val tapX: Int? = null,
     val tapY: Int? = null,
-)
+) {
+    val finishedBlocks
+        get() = requested / REQUESTS_PER_BLOCK
+
+    val inBlock
+        get() = requested % REQUESTS_PER_BLOCK
+}
 
 class PerformanceTracker(private var start: Long) {
     private val processing = Samples()
@@ -75,6 +84,14 @@ class PerformanceTracker(private var start: Long) {
     private var last: Detection.Hit? = null
     private var live: Int? = null
     private var stats = Stats()
+    private var blockTotalNs = 0L
+
+    // Use only the current five requests. A slow previous block never changes the next.
+    @Synchronized
+    fun nextRequestBudget(targetNs: Long): Long {
+        val count = stats.requested % REQUESTS_PER_BLOCK
+        return (REQUESTS_PER_BLOCK * targetNs - blockTotalNs) / (REQUESTS_PER_BLOCK - count)
+    }
 
     @Synchronized
     fun frame(result: Detection?, begin: Long, detected: Long, end: Long) {
@@ -101,7 +118,16 @@ class PerformanceTracker(private var start: Long) {
     @Synchronized
     fun request(delay: Long) {
         requests.add(delay)
-        stats = stats.copy(requested = stats.requested + 1)
+        blockTotalNs += delay
+        val count = stats.requested + 1
+        val closed = count % REQUESTS_PER_BLOCK == 0
+        stats =
+            stats.copy(
+                requested = count,
+                lastBlockMeanMs =
+                    if (closed) blockTotalNs / (REQUESTS_PER_BLOCK * 1e6) else stats.lastBlockMeanMs,
+            )
+        if (closed) blockTotalNs = 0
     }
 
     @Synchronized

@@ -33,6 +33,27 @@ data class Config(
     val target: String = "",
     val calibrated: Boolean = false,
 ) {
+    /**
+     * Screen-relative centers measured on the 720 × 1560 portrait reference. The integer percentage
+     * bounds enclose the grid, but cannot express its exact spacing.
+     */
+    fun lowerPracticeGrid(): Config {
+        val xs = listOf(177, 360, 543)
+        val ys = listOf(802, 984, 1167)
+        return copy(
+            rows = 3,
+            columns = 3,
+            left = 12,
+            top = 45,
+            width = 76,
+            height = 36,
+            gap = 12,
+            centers =
+                (0 until 9).associateWith { i -> Center(xs[i % 3] / 720f, ys[i / 3] / 1560f) },
+            calibrated = false,
+        )
+    }
+
     fun center(i: Int) =
         centers[i]
             ?: Center(

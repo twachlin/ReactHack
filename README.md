@@ -11,6 +11,12 @@ Aplicación Android nativa para ensayar detección de color y gestos en una cuad
 5. Para probar los toques automáticos, entrá al **Laboratorio** y pulsá **Activar automatización**. Si el servicio está desconectado, pulsá **Abrir Accesibilidad**, buscá ReactHack entre las aplicaciones instaladas o los servicios descargados y habilitalo manualmente. Al volver pulsá **Activar automatización** de nuevo. El botón del laboratorio siempre apunta a la cuadrícula local, incluso si guardaste otro destino para Inicio. Permití las notificaciones y autorizá una nueva captura. El laboratorio valida sus propios centros para esa sesión. Para iniciar la automatización local desde Inicio, dejá el paquete de destino vacío y elegí **Automatizar**. Al activar la sesión se abre el laboratorio directamente.
 6. Para interrumpir la captura, usá **Detener** en la aplicación o en la notificación. Pausar el laboratorio solo pausa sus rondas. Al terminar las pruebas podés deshabilitar el servicio de accesibilidad en Ajustes del sistema.
 
+### Grilla inferior del modo práctica
+
+En **Calibrar**, pulsá **Aplicar grilla inferior 3 × 3** y después **Guardar calibración**. Los centros de referencia son X = 177, 360 y 543 e Y = 802, 984 y 1167 en una captura vertical de 720 × 1560. Se escalan por separado al frame y a la pantalla. En 1440 × 3120 el centro del quinto círculo es (720, 1968). Los controles de posición individual permiten afinar cada centro.
+
+Este ajuste mantiene el paquete elegido y el color configurado. La captura de referencia solo muestra círculos apagados. Verificá en **Observar** que las nueve regiones se activen con el color real. Cambiar la geometría general o pulsar **Distribuir uniformemente** vuelve a calcular los centros.
+
 ### Si no aparecen toques
 
 - **Manual** permite tocar la cuadrícula sin captura. **Solo análisis** detecta colores sin enviar gestos. Pulsá **Detener** para terminar la sesión pasiva y ver **Activar automatización**.
@@ -36,13 +42,13 @@ La estrategia inicial exige un único candidato. Tras un intento requiere ver de
 
 ## Latencia del clic
 
-En **Ajustes → Promedio de 230,5 ms** podés alternar entre una media objetivo de 230 a 231 ms y el envío inmediato. El objetivo está activo de forma predeterminada desde la versión 1.2.0. Guardá los ajustes antes de iniciar la sesión.
+En **Ajustes → 230,5 ms cada 5 envíos** podés elegir entre el objetivo por bloque y el envío inmediato. Guardá los ajustes antes de iniciar la sesión.
 
-El intervalo empieza al recibir el primer frame que identifica la región y termina al solicitar el gesto. Se descuenta el trabajo de detección y se compensa el error acumulado de solicitudes anteriores de la misma sesión, con un límite de 20 ms de corrección por intento. El promedio inicial puede variar. Android puede retrasar la ejecución y el objetivo no garantiza el tiempo de cada clic.
+Cada bloque incluye cinco solicitudes consecutivas. Se mide desde la recepción del primer frame positivo hasta la solicitud del gesto. Un intento descartado antes de solicitar el gesto no cuenta. El rechazo o cancelación posterior de Android sí cuenta como solicitud. El tiempo de **Activación → toque** y la duración del gesto se miden por separado.
 
-Si el estímulo desaparece, cambia de región o se vuelve ambiguo antes del envío, se cancela la solicitud pendiente. Un estímulo más breve que la espera puede quedar sin toque. La duración del gesto se configura aparte y no forma parte de este promedio.
+La suma objetivo es 1152,5 ms. Para cada solicitud se divide el tiempo restante entre las solicitudes pendientes y se descuenta la mediana del coste observado de programación y verificación. El controlador limita la espera programada desde el primer frame a entre 150 y 270,5 ms. Si la señal desaparece, se vuelve ambigua o cambia de región, se cancela la solicitud pendiente. Un estímulo muy breve puede quedar sin toque.
 
-Consultá **Métricas → Recepción → solicitud** después de varias rondas. El contador flotante y el laboratorio también muestran la media. El tiempo de **Activación → toque** incluye etapas adicionales.
+El contador muestra el avance hasta el primer bloque completo. Luego muestra la última media cerrada, por ejemplo **B1 230,52 ms**, hasta que se completan otros cinco envíos. En **Métricas → Recepción → solicitud · bloques de 5** figuran la media y el avance. La distribución general sigue disponible debajo. La carga del dispositivo y las demoras en la quinta solicitud pueden apartar la media de 230,5 ms. Cada bloque se calcula de forma independiente.
 
 ## Interpretación de métricas
 

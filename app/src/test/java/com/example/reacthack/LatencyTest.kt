@@ -21,7 +21,7 @@ class LatencyTest {
             Mode.Auto,
             tracker,
             { now },
-            { delay, action -> queue.add(now + delay * 1_000_000 to action) },
+            { deadline, _, action -> queue.add(deadline to { action(now) }) },
             paced = true,
         ) { hit, valid, done ->
             now += 1_800_000 // window verification
@@ -60,6 +60,41 @@ class LatencyTest {
         val samples = requireNotNull(tracker.snapshot(now).toRequest)
         assertEquals(100, samples.count)
         assertTrue(samples.mean in 230.0..231.0)
+    }
+
+    @Test
+    fun fiveRequestsUseRemainingBudgetAndStartIndependentBlocks() {
+        repeat(4) { index ->
+            frame()
+            runNext(if (index == 1) 18_000_000 else 0)
+            controller.accept(Detection.Inactive)
+            assertEquals(null, tracker.snapshot(now).lastBlockMeanMs)
+        }
+        frame()
+        runNext()
+        val first = tracker.snapshot(now)
+        assertEquals(230.5, requireNotNull(first.lastBlockMeanMs), 0.000001)
+        assertEquals(0, first.inBlock)
+        assertEquals(1, first.finishedBlocks)
+        controller.accept(Detection.Inactive)
+        frame()
+        controller.cancelQueued()
+        runNext()
+        repeat(5) { index ->
+            frame()
+            runNext(if (index == 4) 5_000_000 else 0)
+            controller.accept(Detection.Inactive)
+            if (index < 4)
+                assertEquals(first.lastBlockMeanMs, tracker.snapshot(now).lastBlockMeanMs)
+        }
+        val second = tracker.snapshot(now)
+        assertEquals(2, second.finishedBlocks)
+        // The measured result includes a late fifth wake-up, never a synthetic target value.
+        assertEquals(231.5, requireNotNull(second.lastBlockMeanMs), 0.000001)
+        assertEquals(231.0, requireNotNull(second.toRequest).mean, 0.000001)
+        val start = now
+        frame()
+        assertEquals(start + 230_500_000L, queue.first().first)
     }
 
     @Test
