@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ReactHack</string>
+    <string name="gesture_description">Verifica la ventana de prueba visible y realiza toques en la cuadrícula calibrada cuando activás Automatizar. No almacena ni envía imágenes. Podés detener la sesión desde ReactHack o la notificación.</string>
 </resources>

@@ -1,0 +1,172 @@
+package com.example.reacthack.data.interaction
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import com.example.reacthack.data.capture.Phase
+import com.example.reacthack.data.capture.Session
+import com.example.reacthack.data.capture.screenSize
+import com.example.reacthack.domain.automation.Dispatch
+import com.example.reacthack.domain.model.Config
+import com.example.reacthack.domain.model.Mode
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class TouchService : AccessibilityService() {
+    companion object {
+        val connected = MutableStateFlow(false)
+        var instance: TouchService? = null
+            private set
+
+        // Only the full-screen test board may receive gestures in our own package.
+        var labVisible = false
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var pending: ((Boolean) -> Unit)? = null
+
+    override fun onServiceConnected() {
+        instance = this
+        connected.value = true
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() {
+        if (Session.mode == Mode.Auto && Session.phase.value == Phase.Active)
+            Session.stop(this, "Servicio de accesibilidad interrumpido")
+    }
+
+    private fun disconnect() {
+        if (instance !== this) return
+        instance = null
+        connected.value = false
+        onInterrupt()
+        val callback = pending
+        pending = null
+        callback?.invoke(false)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        super.onDestroy()
+    }
+
+    private fun visible(c: Config, x: Int, y: Int): Boolean {
+        val target = c.target.ifEmpty { packageName }
+        if (target == packageName && !labVisible) return false
+        if (
+            target == "android" ||
+                target.startsWith("com.android.") ||
+                target == "com.google.android.permissioncontroller"
+        )
+            return false
+        val list = windows
+        val app =
+            list.singleOrNull {
+                it.isActive && it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            } ?: return false
+        if (app.root?.packageName?.toString() != target) return false
+        val bounds = Rect()
+        app.getBoundsInScreen(bounds)
+        if (!bounds.contains(x, y)) return false
+        if (
+            android.os.Build.VERSION.SDK_INT >= 30 &&
+                app.displayId != android.view.Display.DEFAULT_DISPLAY
+        )
+            return false
+        val screen = screenSize()
+        val region =
+            Rect(
+                screen.x * c.left / 100,
+                screen.y * c.top / 100,
+                screen.x * (c.left + c.width) / 100,
+                screen.y * (c.top + c.height) / 100,
+            )
+        if (
+            target == packageName &&
+                y >= screen.y - (100 * resources.displayMetrics.density).toInt()
+        )
+            return false
+        // Reject dialogs, split screens and touchable windows above the target.
+        for (other in list) {
+            if (other.id == app.id) continue
+            if (other.type == AccessibilityWindowInfo.TYPE_APPLICATION) return false
+            other.getBoundsInScreen(bounds)
+            if (
+                other.layer > app.layer &&
+                    (Rect.intersects(bounds, region) || other.isFocused || other.isActive)
+            )
+                return false
+        }
+        return true
+    }
+
+    fun dispatch(
+        id: Long,
+        x: Float,
+        y: Float,
+        valid: () -> Boolean,
+        complete: (Boolean) -> Unit,
+    ): Dispatch {
+        val c = Session.config
+        val size = screenSize()
+        if (
+            id != Session.generation ||
+                Session.phase.value != Phase.Active ||
+                Session.mode != Mode.Auto ||
+                !c.calibrated ||
+                pending != null ||
+                x < size.x * c.left / 100f ||
+                x >= size.x * (c.left + c.width) / 100f ||
+                y < size.y * c.top / 100f ||
+                y >= size.y * (c.top + c.height) / 100f ||
+                !runCatching { visible(c, x.toInt(), y.toInt()) }.getOrDefault(false)
+        )
+            return Dispatch.Blocked
+        val path = Path().apply { moveTo(x, y) }
+        val gesture =
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, c.duration.toLong()))
+                .build()
+        if (!valid()) return Dispatch.Blocked
+        val callback =
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) = resolve(true)
+
+                override fun onCancelled(gestureDescription: GestureDescription?) = resolve(false)
+
+                private fun resolve(ok: Boolean) {
+                    if (pending !== complete) return
+                    pending = null
+                    complete(ok)
+                }
+            }
+        pending = complete
+        if (!runCatching { dispatchGesture(gesture, callback, main) }.getOrDefault(false)) {
+            pending = null
+            return Dispatch.Rejected
+        }
+        main.postDelayed(
+            {
+                if (pending === complete) {
+                    pending = null
+                    complete(false)
+                    if (Session.generation == id) Session.stop(this, "Gesto sin confirmación")
+                }
+            },
+            2000,
+        )
+        return Dispatch.Accepted
+    }
+}
