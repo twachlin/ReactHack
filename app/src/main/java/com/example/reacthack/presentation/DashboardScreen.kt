@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -52,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.reacthack.data.capture.Phase
+import com.example.reacthack.domain.automation.Dispatch
 import com.example.reacthack.domain.metrics.Stats
 import com.example.reacthack.domain.metrics.Summary
 import com.example.reacthack.domain.model.Config
@@ -72,6 +74,7 @@ class Actions(
     val start: () -> Unit = {},
     val stop: () -> Unit = {},
     val accessibility: () -> Unit = {},
+    val automateLab: () -> Unit = {},
 )
 
 @Composable
@@ -79,7 +82,7 @@ fun DashboardScreen(ui: Dashboard, a: Actions, aspect: Float) {
     BackHandler(ui.page != Page.Home) { a.go(Page.Home) }
     Surface(Modifier.fillMaxSize(), color = palette.background) {
         if (ui.page == Page.Lab) {
-            Lab(ui, { a.go(Page.Home) }, a.stop)
+            Lab(ui, { a.go(Page.Home) }, a.stop, a.automateLab, a.accessibility)
             return@Surface
         }
         Column(Modifier.systemBarsPadding()) {
@@ -203,6 +206,45 @@ private fun Detail(label: String, value: String) {
 }
 
 @Composable
+internal fun AutomationButton(
+    ui: Dashboard,
+    start: () -> Unit,
+    accessibility: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var explain by remember(ui.connected) { mutableStateOf(false) }
+    Button(
+        onClick = { if (ui.connected) start() else explain = true },
+        modifier = modifier,
+        enabled = !ui.busy,
+    ) {
+        Text("Activar automatización")
+    }
+    if (explain) {
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            title = { Text("Habilitá ReactHack en Accesibilidad") },
+            text = {
+                Text(
+                    "Para enviar toques, ReactHack necesita comprobar la ventana activa y realizar gestos. No guarda imágenes.\n\n1. Abrí Accesibilidad y buscá Aplicaciones instaladas o Servicios descargados.\n2. Seleccioná ReactHack y activá el servicio.\n3. Volvé y pulsá Activar automatización para autorizar la captura."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        explain = false
+                        accessibility()
+                    }
+                ) {
+                    Text("Abrir Accesibilidad")
+                }
+            },
+            dismissButton = { TextButton(onClick = { explain = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
 private fun Home(ui: Dashboard, a: Actions) {
     val active = ui.phase == Phase.Active
     val status =
@@ -260,7 +302,10 @@ private fun Home(ui: Dashboard, a: Actions) {
                 Mode.Observe -> "Detecta cambios de color sin realizar toques."
                 Mode.Benchmark -> "Mide el procesamiento sin vista previa ni gestos."
                 Mode.Auto ->
-                    "Toques automáticos solo en ${ui.config.target.ifBlank { "el laboratorio local" }}. Calibrá y habilitá Accesibilidad."
+                    if (ui.localLab)
+                        "El laboratorio usará su propia cuadrícula para los toques automáticos."
+                    else
+                        "Toques automáticos solo en ${ui.config.target}. Calibrá y habilitá Accesibilidad."
             },
             fontSize = 14.sp,
             color = palette.onSurfaceVariant,
@@ -273,13 +318,6 @@ private fun Home(ui: Dashboard, a: Actions) {
             "Cuadrícula ${ui.config.rows} × ${ui.config.columns}",
             if (ui.config.calibrated) "Calibrada" else "Predeterminada",
         )
-        if (ui.mode == Mode.Auto && !ui.connected) {
-            Text(
-                "El servicio verifica la ventana visible y envía gestos. No guarda el contenido.",
-                fontSize = 13.sp,
-            )
-            TextButton(a.accessibility) { Text("Abrir Accesibilidad") }
-        }
     }
     if (ui.draft != ui.config)
         Text(
@@ -292,8 +330,13 @@ private fun Home(ui: Dashboard, a: Actions) {
             fontSize = 13.sp,
             color = palette.onSurfaceVariant,
         )
-        Button(a.start, Modifier.fillMaxWidth().height(52.dp), enabled = ui.startable) {
-            Text(if (ui.mode == Mode.Auto) "Activar automatización" else "Iniciar captura")
+        val primary = Modifier.fillMaxWidth().height(52.dp)
+        when {
+            ui.mode != Mode.Auto ->
+                Button(a.start, primary, enabled = ui.startable) { Text("Iniciar captura") }
+            !ui.localLab && !ui.config.calibrated ->
+                Button({ a.go(Page.Grid) }, primary) { Text("Calibrar antes de automatizar") }
+            else -> AutomationButton(ui, a.start, a.accessibility, primary)
         }
     }
     OutlinedButton({ a.go(Page.Lab) }, Modifier.fillMaxWidth().height(50.dp), enabled = !ui.busy) {
@@ -469,7 +512,7 @@ private fun Settings(c: Config, edit: (Config) -> Unit) {
 private fun Diagnostics(s: Stats) {
     Panel {
         Detail("Captura / análisis", "${s.fps} / ${s.processed} fps")
-        Detail("Omitidos por límite", s.skipped.toString())
+        Detail("Frames omitidos por límite", s.skipped.toString())
         Detail(
             "Última región",
             s.last?.let { "#${it.region.id+1} · ${(it.confidence*100).roundToInt()} %" } ?: "—",
@@ -477,6 +520,8 @@ private fun Diagnostics(s: Stats) {
         Detail("Solicitados / completados", "${s.requested} / ${s.completed}")
         Detail("Cancelados / rechazados", "${s.cancelled} / ${s.rejected}")
         Detail("Bloqueados", s.blocked.toString())
+        if (s.tapX != null) Detail("Último envío (px)", "${s.tapX}, ${s.tapY}")
+        s.lastBlock?.let { Text("Último bloqueo · ${it.label()}", color = palette.primary) }
     }
     Text(
         "Últimas 1024 muestras por tramo · milisegundos",
@@ -533,3 +578,15 @@ private fun StatsPreview() = ReactHackTheme {
         .46f,
     )
 }
+
+internal fun Dispatch.label() =
+    when (this) {
+        Dispatch.LabHidden -> "Laboratorio sin foco"
+        Dispatch.Obstructed -> "Ventana cubierta o sin verificar"
+        Dispatch.TargetMismatch -> "Otra app en primer plano"
+        Dispatch.Outside -> "Centro fuera de la ventana"
+        Dispatch.Stale -> "Detección vencida o modificada"
+        Dispatch.Blocked -> "Servicio o sesión no disponible"
+        Dispatch.Rejected -> "Gesto rechazado"
+        Dispatch.Accepted -> "Gesto enviado"
+    }

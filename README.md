@@ -8,8 +8,14 @@ Aplicación Android nativa para ensayar detección de color y gestos en una cuad
 2. En **Inicio**, seleccioná **Observar** e iniciá la captura. Autorizá la sesión de pantalla completa en Android. Evitá abrir información privada durante la captura.
 3. Abrí el **Laboratorio**. Un círculo turquesa se activa en un momento aleatorio y permanece activo hasta recibir un toque o agotar tres segundos. Compará el número detectado con la posición, contando desde 1 por filas. Tocá el círculo para medir la respuesta manual.
 4. Detené la sesión antes de cambiar ajustes. **Rendimiento** permite comparar distintas escalas, límites de FPS y métodos RGB o HSV sin emitir gestos.
-5. Para probar **Automatizar**, dejá vacío el paquete de destino, habilitá manualmente ReactHack en Accesibilidad, permití las notificaciones y activá la automatización. Autorizá una nueva captura y abrí el laboratorio. Comprobá que cada ronda reciba a lo sumo un toque.
+5. Para probar los toques automáticos, entrá al **Laboratorio** y pulsá **Activar automatización**. Si el servicio está desconectado, pulsá **Abrir Accesibilidad**, buscá ReactHack entre las aplicaciones instaladas o los servicios descargados y habilitalo manualmente. Al volver pulsá **Activar automatización** de nuevo. El botón del laboratorio siempre apunta a la cuadrícula local, incluso si guardaste otro destino para Inicio. Permití las notificaciones y autorizá una nueva captura. El laboratorio valida sus propios centros para esa sesión. Para iniciar la automatización local desde Inicio, dejá el paquete de destino vacío y elegí **Automatizar**. Al activar la sesión se abre el laboratorio directamente.
 6. Para interrumpir la captura, usá **Detener** en la aplicación o en la notificación. Pausar el laboratorio solo pausa sus rondas. Al terminar las pruebas podés deshabilitar el servicio de accesibilidad en Ajustes del sistema.
+
+### Si no aparecen toques
+
+- **Manual** permite tocar la cuadrícula sin captura. **Solo análisis** detecta colores sin enviar gestos. Pulsá **Detener** para terminar la sesión pasiva y ver **Activar automatización**.
+- **Sin toque** indica que una ronda venció. En Métricas, **Frames omitidos por límite** cuenta imágenes descartadas por frecuencia. Ambos contadores son independientes de los intentos de gesto.
+- En **Automático**, observá los envíos, los bloqueos y el último motivo de bloqueo. En Métricas podés consultar las coordenadas del último intento en píxeles de pantalla. Un gesto completado por Android y un acierto registrado por la cuadrícula son eventos distintos.
 
 ## Otra aplicación de prueba
 

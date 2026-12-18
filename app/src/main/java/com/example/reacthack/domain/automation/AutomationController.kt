@@ -6,6 +6,11 @@ import com.example.reacthack.domain.model.Mode
 
 enum class Dispatch {
     Blocked,
+    LabHidden,
+    TargetMismatch,
+    Obstructed,
+    Outside,
+    Stale,
     Rejected,
     Accepted,
 }
@@ -31,6 +36,7 @@ class AutomationController(
 
     private var state = State.Ready
     private var current: Int? = null
+    private var clearedDuringGesture = false
 
     @Synchronized
     fun stop() {
@@ -41,8 +47,11 @@ class AutomationController(
     fun accept(result: Detection) {
         if (mode != Mode.Auto || state == State.Stopped) return
         current = (result as? Detection.Hit)?.region?.id
+        // The board can turn gray on ACTION_DOWN, before Android confirms ACTION_UP.
+        if (state == State.Pending) clearedDuringGesture = result == Detection.Inactive
         if (state == State.WaitForGray && result == Detection.Inactive) state = State.Ready
         if (state != State.Ready || result !is Detection.Hit) return
+        clearedDuringGesture = false
         state = State.Queued
         post { send(result) }
     }
@@ -55,6 +64,7 @@ class AutomationController(
 
     private fun send(hit: Detection.Hit) {
         if (!valid(hit)) {
+            tracker.blocked(Dispatch.Stale)
             finish()
             return
         }
@@ -79,12 +89,12 @@ class AutomationController(
             }
         when (outcome) {
             Dispatch.Accepted -> Unit
-            Dispatch.Blocked -> {
-                tracker.blocked()
-                finish()
-            }
             Dispatch.Rejected -> {
                 tracker.rejected()
+                finish()
+            }
+            else -> {
+                tracker.blocked(outcome)
                 finish()
             }
         }
@@ -92,6 +102,7 @@ class AutomationController(
 
     @Synchronized
     private fun finish() {
-        if (state != State.Stopped) state = State.WaitForGray
+        if (state != State.Stopped)
+            state = if (clearedDuringGesture) State.Ready else State.WaitForGray
     }
 }

@@ -1,5 +1,6 @@
 package com.example.reacthack.domain.metrics
 
+import com.example.reacthack.domain.automation.Dispatch
 import com.example.reacthack.domain.detection.Detection
 import kotlin.math.ceil
 
@@ -55,6 +56,9 @@ data class Stats(
     val cancelled: Int = 0,
     val rejected: Int = 0,
     val blocked: Int = 0,
+    val lastBlock: Dispatch? = null,
+    val tapX: Int? = null,
+    val tapY: Int? = null,
 )
 
 class PerformanceTracker(private var start: Long) {
@@ -90,8 +94,13 @@ class PerformanceTracker(private var start: Long) {
     }
 
     @Synchronized
-    fun blocked() {
-        stats = stats.copy(blocked = stats.blocked + 1)
+    fun tapPosition(x: Int, y: Int) {
+        stats = stats.copy(tapX = x, tapY = y)
+    }
+
+    @Synchronized
+    fun blocked(reason: Dispatch) {
+        stats = stats.copy(blocked = stats.blocked + 1, lastBlock = reason)
     }
 
     @Synchronized

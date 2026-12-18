@@ -1,7 +1,6 @@
 package com.example.reacthack
 
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -17,14 +16,16 @@ class DashboardTest {
     fun passiveByDefaultAndLabNavigation() {
         compose.onNodeWithText("Iniciar captura").assertIsEnabled()
         compose.onNodeWithText("Automatizar").performClick()
-        compose.onNodeWithText("Activar automatización").assertIsNotEnabled()
+        compose.onNodeWithText("Activar automatización").assertIsEnabled()
         compose.onNodeWithText("Observar").performClick()
         compose.onNodeWithText("Abrir laboratorio").performScrollTo().performClick()
+        compose.onNodeWithText("Manual ·", substring = true).assertExists()
+        compose.onNodeWithText("Activar automatización").assertIsEnabled()
         compose.onNodeWithText("Pausar").performClick()
         compose.onNodeWithText("Seguir").assertExists()
         compose.onNodeWithText("Salir").performClick()
         compose.onNodeWithText("Métricas").performClick()
-        compose.onNodeWithText("Omitidos por límite").assertExists()
+        compose.onNodeWithText("Frames omitidos por límite").assertExists()
     }
 
     @Test

@@ -62,29 +62,29 @@ class TouchService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun visible(c: Config, x: Int, y: Int): Boolean {
+    private fun windowBlock(c: Config, x: Int, y: Int): Dispatch? {
         val target = c.target.ifEmpty { packageName }
-        if (target == packageName && !labVisible) return false
+        if (target == packageName && !labVisible) return Dispatch.LabHidden
         if (
             target == "android" ||
                 target.startsWith("com.android.") ||
                 target == "com.google.android.permissioncontroller"
         )
-            return false
+            return Dispatch.Obstructed
         val list = windows
         val app =
             list.singleOrNull {
                 it.isActive && it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
-            } ?: return false
-        if (app.root?.packageName?.toString() != target) return false
+            } ?: return Dispatch.Obstructed
+        if (app.root?.packageName?.toString() != target) return Dispatch.TargetMismatch
         val bounds = Rect()
         app.getBoundsInScreen(bounds)
-        if (!bounds.contains(x, y)) return false
+        if (!bounds.contains(x, y)) return Dispatch.Outside
         if (
             android.os.Build.VERSION.SDK_INT >= 30 &&
                 app.displayId != android.view.Display.DEFAULT_DISPLAY
         )
-            return false
+            return Dispatch.Obstructed
         val screen = screenSize()
         val region =
             Rect(
@@ -97,19 +97,19 @@ class TouchService : AccessibilityService() {
             target == packageName &&
                 y >= screen.y - (100 * resources.displayMetrics.density).toInt()
         )
-            return false
+            return Dispatch.Obstructed
         // Reject dialogs, split screens and touchable windows above the target.
         for (other in list) {
             if (other.id == app.id) continue
-            if (other.type == AccessibilityWindowInfo.TYPE_APPLICATION) return false
+            if (other.type == AccessibilityWindowInfo.TYPE_APPLICATION) return Dispatch.Obstructed
             other.getBoundsInScreen(bounds)
             if (
                 other.layer > app.layer &&
                     (Rect.intersects(bounds, region) || other.isFocused || other.isActive)
             )
-                return false
+                return Dispatch.Obstructed
         }
-        return true
+        return null
     }
 
     fun dispatch(
@@ -130,16 +130,20 @@ class TouchService : AccessibilityService() {
                 x < size.x * c.left / 100f ||
                 x >= size.x * (c.left + c.width) / 100f ||
                 y < size.y * c.top / 100f ||
-                y >= size.y * (c.top + c.height) / 100f ||
-                !runCatching { visible(c, x.toInt(), y.toInt()) }.getOrDefault(false)
+                y >= size.y * (c.top + c.height) / 100f
         )
             return Dispatch.Blocked
+        runCatching { windowBlock(c, x.toInt(), y.toInt()) }
+            .getOrDefault(Dispatch.Obstructed)
+            ?.let {
+                return it
+            }
         val path = Path().apply { moveTo(x, y) }
         val gesture =
             GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0, c.duration.toLong()))
                 .build()
-        if (!valid()) return Dispatch.Blocked
+        if (!valid()) return Dispatch.Stale
         val callback =
             object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) = resolve(true)

@@ -20,6 +20,7 @@ import com.example.reacthack.data.capture.Phase
 import com.example.reacthack.data.capture.Session
 import com.example.reacthack.data.capture.screenSize
 import com.example.reacthack.data.interaction.TouchService
+import com.example.reacthack.domain.model.Mode
 import com.example.reacthack.presentation.Actions
 import com.example.reacthack.presentation.DashboardModel
 import com.example.reacthack.presentation.DashboardScreen
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private val notifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             if (request == Session.generation && Session.phase.value == Phase.Consent) {
-                if (!it && Session.mode == com.example.reacthack.domain.model.Mode.Auto)
+                if (!it && Session.mode == Mode.Auto)
                     Session.stop(
                         this,
                         "Habilitá las notificaciones para poder detener la automatización.",
@@ -70,11 +71,32 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun begin() {
-        val ui = model.state.value
+    private fun begin(labOnly: Boolean = false) {
+        val current = model.state.value
+        if (labOnly && current.page != Page.Lab) return
+        // A lab action must never start gestures in a previously configured external target.
+        val ui =
+            if (labOnly) current.copy(mode = Mode.Auto, config = current.config.copy(target = ""))
+            else current
         val phase = Session.phase.value
         if (!ui.startable || (phase != Phase.Idle && phase !is Phase.Failed)) return
-        Session.begin(ui.config, ui.mode)
+        val localAuto = ui.mode == Mode.Auto && ui.localLab
+        if (localAuto) {
+            val size = screenSize()
+            val c = ui.config
+            // The local board and the detector share the exact same normalized centers.
+            if (
+                isInMultiWindowMode ||
+                    size.x >= size.y ||
+                    runCatching { c.regions(size.x * c.scale / 100, size.y * c.scale / 100) }
+                        .isFailure
+            ) {
+                Session.stop(this, "Revisá la cuadrícula y usá pantalla completa vertical.")
+                return
+            }
+            model.navigate(Page.Lab)
+        }
+        Session.begin(if (localAuto) ui.config.copy(calibrated = true) else ui.config, ui.mode)
         request = Session.generation
         if (
             Build.VERSION.SDK_INT >= 33 &&
@@ -121,9 +143,10 @@ class MainActivity : ComponentActivity() {
                         model::mode,
                         model::edit,
                         { model.save(size.x, size.y) },
-                        ::begin,
+                        { begin() },
                         { Session.stop(this) },
                         { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        { begin(labOnly = true) },
                     ),
                     size.x.toFloat() / size.y,
                 )

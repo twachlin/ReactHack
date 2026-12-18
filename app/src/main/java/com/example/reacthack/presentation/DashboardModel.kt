@@ -32,14 +32,21 @@ data class Dashboard(
     val busy: Boolean = false,
     val message: String? = null,
     val connected: Boolean = false,
+    val sessionTarget: String? = null,
     val phase: Phase = Phase.Idle,
     val stats: Stats = Stats(),
 ) {
     val running
         get() = phase !is Phase.Failed && phase != Phase.Idle
 
+    val localLab
+        get() = (sessionTarget ?: config.target).isEmpty()
+
     val startable
-        get() = !busy && !running && (mode != Mode.Auto || (connected && config.calibrated))
+        get() =
+            !busy &&
+                !running &&
+                (mode != Mode.Auto || (connected && (config.calibrated || localLab)))
 }
 
 class DashboardModel(app: Application) : AndroidViewModel(app) {
@@ -52,6 +59,7 @@ class DashboardModel(app: Application) : AndroidViewModel(app) {
                 stats,
                 connected ->
                 ui.copy(
+                    sessionTarget = if (phase == Phase.Active) Session.config.target else null,
                     connected = connected,
                     phase = phase,
                     stats = stats,

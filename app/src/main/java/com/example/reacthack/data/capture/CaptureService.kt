@@ -183,7 +183,15 @@ class CaptureService : Service() {
                             id,
                             center.x * size.x,
                             center.y * size.y,
-                            valid,
+                            {
+                                valid().also { allowed ->
+                                    if (allowed)
+                                        tracker.tapPosition(
+                                            (center.x * size.x).toInt(),
+                                            (center.y * size.y).toInt(),
+                                        )
+                                }
+                            },
                             done,
                         ) ?: Dispatch.Blocked
                 }

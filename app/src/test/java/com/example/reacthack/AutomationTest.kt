@@ -55,6 +55,17 @@ class AutomationTest {
     }
 
     @Test
+    fun grayOnPressBeforeGestureCompletionRearmsNextRound() {
+        val controller = make()
+        controller.accept(hit)
+        controller.accept(Detection.Inactive)
+        callback(true)
+        controller.accept(hit)
+        controller.accept(hit)
+        assertEquals(2, sent)
+    }
+
+    @Test
     fun passiveModesNeverDispatch() {
         make(Mode.Observe).accept(hit)
         make(Mode.Benchmark).accept(hit)

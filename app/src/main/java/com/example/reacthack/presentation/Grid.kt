@@ -32,7 +32,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.reacthack.data.capture.Phase
 import com.example.reacthack.domain.model.Config
+import com.example.reacthack.domain.model.Mode
 import com.example.reacthack.ui.theme.ReactHackTheme
 import kotlin.random.Random
 import kotlinx.coroutines.delay
@@ -99,7 +103,35 @@ fun Board(
 }
 
 @Composable
-fun Lab(ui: Dashboard, exit: () -> Unit, stop: () -> Unit) {
+fun Lab(
+    ui: Dashboard,
+    exit: () -> Unit,
+    stop: () -> Unit,
+    automate: () -> Unit = {},
+    accessibility: () -> Unit = {},
+) {
+    val auto = ui.mode == Mode.Auto && ui.phase == Phase.Active && ui.localLab
+    val status =
+        when (val phase = ui.phase) {
+            Phase.Idle ->
+                if (ui.connected) "Manual · listo para automatizar"
+                else "Manual · falta habilitar Accesibilidad"
+            Phase.Starting,
+            Phase.Consent -> "Esperando autorización de captura…"
+            is Phase.Failed -> phase.reason
+            Phase.Active ->
+                when {
+                    auto ->
+                        "Automático · ${ui.stats.requested} enviados · ${ui.stats.blocked} bloqueados"
+                    ui.mode == Mode.Auto -> "Destino externo · sin toques en el laboratorio"
+                    else -> "Solo análisis · detené la captura para automatizar"
+                }
+        }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
     val c = ui.config
     var active by remember { mutableStateOf<Int?>(null) }
     var round by remember { mutableStateOf(0) }
@@ -108,9 +140,19 @@ fun Lab(ui: Dashboard, exit: () -> Unit, stop: () -> Unit) {
     var elapsed by remember { mutableStateOf<Long?>(null) }
     var start by remember { mutableStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
-    LaunchedEffect(playing, round, c) {
+    LaunchedEffect(auto) {
+        if (auto) {
+            playing = true
+            round = 0
+            missed = 0
+            wrong = 0
+            elapsed = null
+        }
+    }
+    LaunchedEffect(playing, round, c, resumed, ui.phase) {
         active = null
-        if (!playing) return@LaunchedEffect
+        if (!playing || !resumed || ui.phase == Phase.Starting || ui.phase == Phase.Consent)
+            return@LaunchedEffect
         delay(Random.nextLong(650, 1500))
         val id = Random.nextInt(c.rows * c.columns)
         start = SystemClock.elapsedRealtimeNanos()
@@ -129,7 +171,8 @@ fun Lab(ui: Dashboard, exit: () -> Unit, stop: () -> Unit) {
         }
         Column(Modifier.systemBarsPadding().padding(16.dp)) {
             Text("Laboratorio   /   Ronda ${round+1}", style = MaterialTheme.typography.titleLarge)
-            Text("Aciertos ${round-missed}    Errores $wrong    Omitidos $missed")
+            Text(status, color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+            Text("Aciertos ${round-missed}   Errores $wrong   Sin toque $missed", fontSize = 13.sp)
             Text(
                 "Activación → toque    ${elapsed ?: "—"} ms",
                 color = MaterialTheme.colorScheme.primary,
@@ -139,18 +182,29 @@ fun Lab(ui: Dashboard, exit: () -> Unit, stop: () -> Unit) {
                     "Detección  ${ui.stats.live?.plus(1) ?: "—"}    ·    ${ui.stats.processed} fps"
                 )
         }
-        Row(
+        if (auto && ui.stats.lastBlock != null)
+            Text(
+                "Último bloqueo · ${ui.stats.lastBlock.label()}",
+                Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 78.dp),
+                fontSize = 12.sp,
+            )
+        Column(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .systemBarsPadding()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TextButton(onClick = exit) { Text("Salir") }
-            TextButton(onClick = { playing = !playing }) {
-                Text(if (playing) "Pausar" else "Seguir")
+            if (!ui.running) {
+                AutomationButton(ui, automate, accessibility, Modifier.fillMaxWidth())
             }
-            if (ui.running) Button(onClick = stop) { Text("Detener") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(onClick = exit) { Text("Salir") }
+                TextButton(onClick = { playing = !playing }) {
+                    Text(if (playing) "Pausar" else "Seguir")
+                }
+                if (ui.running) Button(onClick = stop) { Text("Detener") }
+            }
         }
     }
 }
